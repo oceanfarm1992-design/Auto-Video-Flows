@@ -36,12 +36,29 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y ffmpeg fonts-dejavu-core espeak-ng
 
+      # Cache the whole installed Python environment (torch, StyleTTS2, Kokoro, ...).
+      # The key changes only when requirements.txt or the torch pin changes, so normal
+      # runs restore it in seconds and skip pip entirely.
+      - name: Restore cached Python environment
+        id: venv-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/venv
+          key: venv-${{ runner.os }}-py3.11-torch2.8.0cpu-${{ hashFiles('requirements.txt') }}
+
       - name: Install python deps
+        if: steps.venv-cache.outputs.cache-hit != 'true'
         run: |
-          # CPU-only torch first — StyleTTS2/Kokoro depend on it, and the default
-          # PyPI wheel bundles CUDA and is far larger than this runner needs.
-          pip install torch==2.8.0+cpu torchaudio==2.8.0+cpu --index-url https://download.pytorch.org/whl/cpu
-          pip install -r requirements.txt
+          python -m venv ~/venv
+          ~/venv/bin/pip install --upgrade pip
+          # CPU-only torch first: the default PyPI wheel bundles CUDA and is far larger.
+          ~/venv/bin/pip install torch==2.8.0+cpu torchaudio==2.8.0+cpu --index-url https://download.pytorch.org/whl/cpu
+          ~/venv/bin/pip install -r requirements.txt
+
+      - name: Use cached Python environment
+        run: |
+          echo "$HOME/venv/bin" >> "$GITHUB_PATH"
+          echo "VIRTUAL_ENV=$HOME/venv" >> "$GITHUB_ENV"
 
       # ── Stage 1: AI generates a fresh historical success story ──────────────
       # Tries a trending real-person angle first (web search + NewsAPI headlines +
