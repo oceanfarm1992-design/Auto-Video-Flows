@@ -12,7 +12,7 @@ on:
         default: false
   push:
     branches: [claude/skit-images]
-    paths: [.github/workflows/skit-images.yml, scripts/label_skit_characters.py]
+    paths: [.github/workflows/skit-images.yml, scripts/label_skit_characters.py, scripts/skit_images_free.py]
 
 permissions:
   contents: write
@@ -31,7 +31,7 @@ jobs:
       - name: Get imagee-human generator
         run: |
           git clone --quiet https://github.com/oceanfarm1992-design/imagee-human ../imagee-human
-          # Pinned to the commit that adds skit_assets.py (branch claude/skit-asset-generator).
+          # Pinned commit; only generate.py's model + upscaler helpers are used.
           git -C ../imagee-human checkout --quiet 11549dcd001f9d036e3bfecb01f078b9a5fc6171
 
       - uses: actions/setup-python@v7
@@ -56,23 +56,16 @@ jobs:
         env:
           REGEN: ${{ inputs.regenerate }}
         run: |
-          ONLY=--only-missing
-          [ "$REGEN" = "true" ] && ONLY=
+          ARGS=
+          [ "$REGEN" = "true" ] && ARGS=--regenerate
+          ~/imgvenv/bin/python scripts/skit_images_free.py --imagee ../imagee-human $ARGS
+          # Name tags only on character sheets made in this run.
+          [ -f build/skit_images_made.txt ] || exit 0
           for cfg in config/niches/*.json; do
             niche=$(basename "$cfg" .json)
-            out=assets/skit/$niche
-            mkdir -p "$out/characters"
-            ls "$out/characters" > /tmp/before_$niche.txt
-            ~/imgvenv/bin/python ../imagee-human/skit_assets.py \
-              --skit config/skit.json --niche "$cfg" --out "$out" $ONLY
-            # Name tags only on sheets made in this run.
-            if [ -n "$ONLY" ]; then
-              new=$(ls "$out/characters" | grep -vxFf /tmp/before_$niche.txt || true)
-            else
-              new=$(ls "$out/characters")
-            fi
+            new=$(grep "^assets/skit/$niche/characters/" build/skit_images_made.txt | xargs -r -n1 basename)
             [ -z "$new" ] || ~/imgvenv/bin/python scripts/label_skit_characters.py \
-              --niche "$cfg" --dir "$out/characters" --files $new
+              --niche "$cfg" --dir "assets/skit/$niche/characters" --files $new
           done
 
       - name: Commit pictures
