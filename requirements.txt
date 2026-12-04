@@ -36,4 +36,4 @@ google-api-python-client>=2.201.0
 
 # Doodle / stick-man animation engine (scripts/doodle_engine.py)
 Pillow>=13.0.0
-numpy>=2.4.6,<2.5  # numpy 2.5+ needs Python 3.12; the workflows run Python 3.11
+numpy>=1.24.0,<2  # styletts2 -> langchain 0.1.x requires numpy<2
