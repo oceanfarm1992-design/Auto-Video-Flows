@@ -12,7 +12,7 @@ on:
         default: false
   push:
     branches: [claude/skit-images]
-    paths: [.github/workflows/skit-images.yml, scripts/label_skit_characters.py, scripts/skit_images_free.py]
+    paths: [.github/workflows/skit-images.yml, scripts/label_skit_characters.py, scripts/skit_images_free.py, scripts/upscale_quality.py]
 
 permissions:
   contents: write
@@ -54,7 +54,7 @@ jobs:
 
       - name: Generate pictures
         env:
-          REGEN: ${{ inputs.regenerate }}
+          REGEN: ${{ inputs.regenerate || github.event_name == 'push' }}
         run: |
           ARGS=
           [ "$REGEN" = "true" ] && ARGS=--regenerate
