@@ -1,0 +1,84 @@
+name: skit-images
+
+# Makes the missing skit character/location pictures with imagee-human's free
+# local model (SDXS-512, CPU, no API key), stamps each new character's name on
+# its sheet, and commits the PNGs back to the branch that ran it.
+on:
+  workflow_dispatch:
+    inputs:
+      regenerate:
+        description: "Remake pictures that already exist too"
+        type: boolean
+        default: false
+  push:
+    branches: [claude/skit-images]
+    paths: [.github/workflows/skit-images.yml, scripts/label_skit_characters.py, scripts/skit_images_free.py, scripts/upscale_quality.py]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: skit-images-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Get imagee-human generator
+        run: |
+          git clone --quiet https://github.com/oceanfarm1992-design/imagee-human ../imagee-human
+          # Pinned commit; only generate.py's model + upscaler helpers are used.
+          git -C ../imagee-human checkout --quiet 11549dcd001f9d036e3bfecb01f078b9a5fc6171
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+
+      - name: Restore cached image environment and model
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/imgvenv
+            ~/.cache/huggingface
+            ~/.cache/upscaler
+          key: imagee-${{ runner.os }}-py3.11-11549dc
+
+      - name: Install image generator deps
+        run: |
+          [ -x ~/imgvenv/bin/python ] || python -m venv ~/imgvenv
+          ~/imgvenv/bin/pip install -q -r ../imagee-human/requirements.txt pillow
+
+      - name: Generate pictures
+        env:
+          REGEN: ${{ inputs.regenerate || github.event_name == 'push' }}
+        run: |
+          ARGS=
+          [ "$REGEN" = "true" ] && ARGS=--regenerate
+          ~/imgvenv/bin/python scripts/skit_images_free.py --imagee ../imagee-human $ARGS
+          # Name tags only on character sheets made in this run.
+          [ -f build/skit_images_made.txt ] || exit 0
+          for cfg in config/niches/*.json; do
+            niche=$(basename "$cfg" .json)
+            new=$(grep "^assets/skit/$niche/characters/" build/skit_images_made.txt | xargs -r -n1 basename)
+            [ -z "$new" ] || ~/imgvenv/bin/python scripts/label_skit_characters.py \
+              --niche "$cfg" --dir "assets/skit/$niche/characters" --files $new
+          done
+
+      - name: Commit pictures
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets/skit
+          git diff --cached --quiet && { echo "No new pictures."; exit 0; }
+          git commit -m "assets: skit pictures from imagee-human (SDXS-512)"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
+
+      - name: Upload pictures for preview
+        uses: actions/upload-artifact@v4
+        with:
+          name: skit-images
+          path: assets/skit
