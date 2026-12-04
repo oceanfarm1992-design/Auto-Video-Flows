@@ -73,6 +73,24 @@ jobs:
           echo "$HOME/venv/bin" >> "$GITHUB_PATH"
           echo "VIRTUAL_ENV=$HOME/venv" >> "$GITHUB_ENV"
 
+      # Cache the neural-TTS model files downloaded at runtime so they are fetched
+      # once, not every run: StyleTTS2 + Kokoro-82M checkpoints (HuggingFace Hub and
+      # cached-path), piper voice .onnx files (voices/), torch hub, and the nltk
+      # punkt_tab tokenizer. restore-keys gives a warm partial restore even when the
+      # exact key misses; a fresh superset is saved when the key changes.
+      - name: Cache downloaded TTS model files
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/huggingface
+            ~/.cache/cached_path
+            ~/.cache/torch
+            ~/nltk_data
+            voices
+          key: models-${{ runner.os }}-${{ hashFiles('scripts/generate_tts.py', 'scripts/generate_piano.py', 'requirements.txt') }}
+          restore-keys: |
+            models-${{ runner.os }}-
+
       - name: Resolve video format
         id: fmt
         env:
