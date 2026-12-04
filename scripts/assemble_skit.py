@@ -118,11 +118,14 @@ def main() -> None:
     voice = f"[1:a]highpass=f=70,loudnorm=I=-15:TP=-1.5:LRA=9,apad=whole_dur={total:.3f}"
     if music:
         cmd += ["-stream_loop", "-1", "-i", music]
-        vol = float(ecfg.get("music_volume", 0.1))
-        # the music ducks under the dialogue and swells back in the pauses (sidechain compression)
-        afilter = (f"{voice},asplit=2[va][vkey];[2:a]volume={vol},afade=t=in:st=0:d=1,"
+        # Normalise the track to a fixed loudness first: generated piano and dropped-in tracks vary a
+        # lot, and a fixed volume factor left quiet pieces inaudible under near-constant dialogue.
+        # Voice sits at -15 LUFS; music_lufs (default -22) lands the bed ~10-12 dB under the voice after ducking.
+        lufs = float(ecfg.get("music_lufs", -22))
+        # Gentle duck under the dialogue (about 4-5 dB), swelling back in the pauses.
+        afilter = (f"{voice},asplit=2[va][vkey];[2:a]loudnorm=I={lufs}:TP=-3:LRA=11,afade=t=in:st=0:d=1,"
                    f"afade=t=out:st={max(0.0, total - 1.5):.2f}:d=1.5[mu0];"
-                   "[mu0][vkey]sidechaincompress=threshold=0.03:ratio=4:attack=40:release=700:makeup=1[mu];"
+                   "[mu0][vkey]sidechaincompress=threshold=0.06:ratio=2:attack=60:release=600:makeup=1[mu];"
                    "[va][mu]amix=inputs=2:duration=first:normalize=0[aout]")
     else:
         afilter = voice + "[aout]"
